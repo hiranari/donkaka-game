@@ -261,75 +261,6 @@ export function App() {
     <div className="game-shell">
       <OrientationGuard />
 
-      <header className="hud-bar">
-        <div className="hud-left">
-          <span className="brand-badge">DONKAKA</span>
-          <div className="song-pills" role="tablist" aria-label="曲選択">
-            {SAMPLE_CHARTS.map((item) => (
-              <button
-                key={item.meta.id}
-                type="button"
-                className={`song-pill ${item.meta.id === chart.meta.id ? 'is-selected' : ''}`}
-                onClick={() => handleSelectChart(item.meta.id)}
-              >
-                {item.meta.title}
-                <span className="song-bpm">BPM {item.meta.bpm}</span>
-              </button>
-            ))}
-          </div>
-        </div>
-
-        <div className="hud-center">
-          <div className="stat-box">
-            <span className="stat-label">SCORE</span>
-            <span className="stat-value">{stats.score.toLocaleString()}</span>
-          </div>
-          <div className={`combo-box ${stats.combo >= 5 ? 'is-hot' : ''}`}>
-            <span className="stat-label">COMBO</span>
-            <span className="stat-value">{stats.combo}</span>
-          </div>
-        </div>
-
-        <div className="hud-right">
-          <button
-            type="button"
-            className={`toggle-chip ${metronomeOn ? 'is-on' : ''}`}
-            onClick={() => setMetronomeOn((v) => !v)}
-            title="拍クリック音のON/OFF"
-          >
-            拍音
-          </button>
-          <button
-            type="button"
-            className={`toggle-chip ${guideAudioOn ? 'is-on' : ''}`}
-            onClick={() => setGuideAudioOn((v) => !v)}
-            title="お手本ノーツ音のON/OFF"
-          >
-            お手本
-          </button>
-          {phase === 'playing' ? (
-            <button type="button" className="action-btn is-stop" onClick={stopGame}>
-              停止
-            </button>
-          ) : (
-            <button
-              type="button"
-              className="action-btn is-play"
-              onClick={() => void startGame()}
-            >
-              {phase === 'finished' ? 'もう一回' : 'スタート'}
-            </button>
-          )}
-        </div>
-      </header>
-
-      <div className="progress-track" aria-hidden="true">
-        <div
-          className="progress-fill"
-          style={{ width: `${Math.round(progressRatio * 100)}%` }}
-        />
-      </div>
-
       <main className="play-area">
         <div className="stage-container">
           <PerspectiveStage
@@ -341,26 +272,111 @@ export function App() {
             countInRemainingRef={countInRemainingRef}
           />
 
+          {/* 再生中のみ上端プログレス＆左右コーナーに最小限のフローティングHUD（中央上空は将来の背景キャラ用に開放） */}
+          {phase === 'playing' && (
+            <>
+              <div className="progress-track" aria-hidden="true">
+                <div
+                  className="progress-fill"
+                  style={{ width: `${Math.round(progressRatio * 100)}%` }}
+                />
+              </div>
+
+              <div className="floating-hud">
+                <div className="hud-corner hud-corner-left">
+                  <button
+                    type="button"
+                    className="hud-pill-btn is-stop"
+                    onClick={stopGame}
+                  >
+                    ■ 戻る
+                  </button>
+                  <button
+                    type="button"
+                    className={`hud-pill-btn ${metronomeOn ? 'is-on' : ''}`}
+                    onClick={() => setMetronomeOn((v) => !v)}
+                  >
+                    拍音
+                  </button>
+                  <button
+                    type="button"
+                    className={`hud-pill-btn ${guideAudioOn ? 'is-on' : ''}`}
+                    onClick={() => setGuideAudioOn((v) => !v)}
+                  >
+                    お手本
+                  </button>
+                </div>
+
+                <div className="hud-corner hud-corner-right">
+                  <div className="hud-stat">
+                    <span className="hud-stat-label">SCORE</span>
+                    <span className="hud-stat-value">
+                      {stats.score.toLocaleString()}
+                    </span>
+                  </div>
+                  <div
+                    className={`hud-stat ${stats.combo >= 5 ? 'is-hot' : ''}`}
+                  >
+                    <span className="hud-stat-label">COMBO</span>
+                    <span className="hud-stat-value">{stats.combo}</span>
+                  </div>
+                </div>
+              </div>
+            </>
+          )}
+
           {phase === 'ready' && (
             <div className="stage-overlay">
               <div className="ready-card">
-                <p className="ready-tag">お祭りリズム体験 MVP</p>
-                <h1>{chart.meta.title}</h1>
-                <p className="ready-desc">{chart.meta.description}</p>
-                <div className="ready-meta">
-                  <span>BPM {chart.meta.bpm}</span>
-                  <span>約 {chart.meta.durationSec ?? 20}秒</span>
-                  <span>ノーツ {chart.notes.length}打</span>
+                <div className="ready-top-row">
+                  <span className="brand-badge">DONKAKA</span>
+                  <div className="ready-toggles">
+                    <button
+                      type="button"
+                      className={`hud-pill-btn ${metronomeOn ? 'is-on' : ''}`}
+                      onClick={() => setMetronomeOn((v) => !v)}
+                    >
+                      拍音 {metronomeOn ? 'ON' : 'OFF'}
+                    </button>
+                    <button
+                      type="button"
+                      className={`hud-pill-btn ${guideAudioOn ? 'is-on' : ''}`}
+                      onClick={() => setGuideAudioOn((v) => !v)}
+                    >
+                      お手本 {guideAudioOn ? 'ON' : 'OFF'}
+                    </button>
+                  </div>
                 </div>
-                <button
-                  type="button"
-                  className="big-start-btn"
-                  onClick={() => void startGame()}
-                >
-                  太鼓を叩いてスタート！
-                </button>
+
+                <div className="song-pills" role="tablist" aria-label="曲選択">
+                  {SAMPLE_CHARTS.map((item) => (
+                    <button
+                      key={item.meta.id}
+                      type="button"
+                      className={`song-pill ${item.meta.id === chart.meta.id ? 'is-selected' : ''}`}
+                      onClick={() => handleSelectChart(item.meta.id)}
+                    >
+                      <span className="song-pill-title">{item.meta.title}</span>
+                      <span className="song-bpm">BPM {item.meta.bpm}</span>
+                    </button>
+                  ))}
+                </div>
+
+                <div className="ready-action-row">
+                  <button
+                    type="button"
+                    className="big-start-btn"
+                    onClick={() => void startGame()}
+                  >
+                    スタート！
+                  </button>
+                  <span className="ready-meta-inline">
+                    {chart.notes.length}打 / 約{chart.meta.durationSec ?? 20}秒
+                  </span>
+                </div>
+
                 <p className="ready-hint">
-                  下の4パッドをタップ（同時押し対応）／ PCは D・F・J・K キー
+                  下の4パッドをタップ（両手同時押しOK）／ PC: D・F・J・K
                 </p>
               </div>
             </div>
@@ -369,8 +385,10 @@ export function App() {
           {phase === 'finished' && (
             <div className="stage-overlay">
               <div className="result-card">
-                <p className="ready-tag">演奏おつかれさま！</p>
-                <h2>{chart.meta.title}</h2>
+                <div className="result-header">
+                  <span className="ready-tag">おつかれさま！</span>
+                  <h2>{chart.meta.title}</h2>
+                </div>
                 <div className="result-score-row">
                   <div>
                     <span className="res-label">SCORE</span>
@@ -398,14 +416,14 @@ export function App() {
                     className="big-start-btn"
                     onClick={() => void startGame()}
                   >
-                    もう一回叩く！
+                    もう一回！
                   </button>
                   <button
                     type="button"
                     className="secondary-btn"
                     onClick={stopGame}
                   >
-                    待機画面へ
+                    曲選択へ
                   </button>
                 </div>
               </div>

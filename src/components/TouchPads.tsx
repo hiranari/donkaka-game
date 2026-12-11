@@ -78,8 +78,7 @@ export function TouchPads({ onHitLane, externalPressedLanes }: Props) {
             </span>
             <span className="pad-main-label">{laneDef.label}</span>
             <span className="pad-sub-label">
-              {laneDef.position === '面' ? 'ドン' : 'カ'} / Key:{' '}
-              {laneDef.defaultKey}
+              {laneDef.position === '面' ? 'ドン' : 'カ'}（{laneDef.defaultKey}）
             </span>
           </button>
         );

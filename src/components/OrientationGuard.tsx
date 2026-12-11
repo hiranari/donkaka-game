@@ -12,6 +12,7 @@ export function OrientationGuard() {
   const [dismissed, setDismissed] = useState(false);
 
   useEffect(() => {
+    let timers: number[] = [];
     const check = () => {
       const portrait = window.innerHeight > window.innerWidth;
       setIsPortrait(portrait);
@@ -19,11 +20,23 @@ export function OrientationGuard() {
         setDismissed(false);
       }
     };
-    window.addEventListener('resize', check);
-    window.addEventListener('orientationchange', check);
+    const handleOrientation = () => {
+      check();
+      timers.forEach((id) => window.clearTimeout(id));
+      timers = [
+        window.setTimeout(check, 120),
+        window.setTimeout(check, 320),
+      ];
+    };
+
+    window.addEventListener('resize', handleOrientation);
+    window.addEventListener('orientationchange', handleOrientation);
+    window.visualViewport?.addEventListener('resize', check);
     return () => {
-      window.removeEventListener('resize', check);
-      window.removeEventListener('orientationchange', check);
+      timers.forEach((id) => window.clearTimeout(id));
+      window.removeEventListener('resize', handleOrientation);
+      window.removeEventListener('orientationchange', handleOrientation);
+      window.visualViewport?.removeEventListener('resize', check);
     };
   }, []);
 

@@ -82,9 +82,9 @@ function projectDepth(z: number): { t: number; scale: number } {
 }
 
 function getStageGeometry(width: number, height: number) {
-  const horizonY = height * 0.14;
-  const judgeY = height * 0.84;
-  const bottomWidth = Math.min(width * 0.92, height * 2.25);
+  const horizonY = height * 0.16;
+  const judgeY = height * 0.82;
+  const bottomWidth = Math.min(width * 0.94, height * 2.65);
   const centerX = width * 0.5;
   return { horizonY, judgeY, bottomWidth, centerX };
 }
@@ -274,15 +274,28 @@ export const PerspectiveStage = forwardRef<PerspectiveStageHandle, Props>(
         const parent = canvas.parentElement;
         if (!parent) return;
         const rect = parent.getBoundingClientRect();
+        if (rect.width < 1 || rect.height < 1) return;
         const dpr = Math.min(window.devicePixelRatio || 1, 2);
-        const w = Math.max(320, Math.floor(rect.width));
-        const h = Math.max(180, Math.floor(rect.height));
-        canvas.width = Math.floor(w * dpr);
-        canvas.height = Math.floor(h * dpr);
-        canvas.style.width = `${w}px`;
-        canvas.style.height = `${h}px`;
+        const w = Math.floor(rect.width);
+        const h = Math.floor(rect.height);
+        const targetW = Math.floor(w * dpr);
+        const targetH = Math.floor(h * dpr);
+        if (canvas.width !== targetW || canvas.height !== targetH) {
+          canvas.width = targetW;
+          canvas.height = targetH;
+        }
         ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
         sizeRef.current = { width: w, height: h };
+      };
+
+      let orientationTimers: number[] = [];
+      const handleOrientationOrResize = () => {
+        updateSize();
+        orientationTimers.forEach((id) => window.clearTimeout(id));
+        orientationTimers = [
+          window.setTimeout(updateSize, 120),
+          window.setTimeout(updateSize, 320),
+        ];
       };
 
       updateSize();
@@ -290,6 +303,9 @@ export const PerspectiveStage = forwardRef<PerspectiveStageHandle, Props>(
       if (canvas.parentElement) {
         observer.observe(canvas.parentElement);
       }
+      window.addEventListener('resize', handleOrientationOrResize);
+      window.addEventListener('orientationchange', handleOrientationOrResize);
+      window.visualViewport?.addEventListener('resize', updateSize);
 
       let rafId = 0;
       let lastTime = performance.now();
@@ -440,12 +456,14 @@ export const PerspectiveStage = forwardRef<PerspectiveStageHandle, Props>(
           ctx.stroke();
           ctx.restore();
 
-          // レーン位置ラベル（判定ライン下）
-          ctx.fillStyle = 'rgba(255, 255, 255, 0.65)';
-          ctx.font = `700 ${Math.max(10, Math.min(13, laneW * 0.14))}px "Noto Sans JP", sans-serif`;
+          // レーン位置ラベル（判定ライン下・下端からはみ出さないようクランプ）
+          const labelFontSize = Math.max(9, Math.min(13, laneW * 0.13));
+          const labelY = Math.min(H - labelFontSize - 3, y + r * 0.62);
+          ctx.fillStyle = 'rgba(255, 255, 255, 0.72)';
+          ctx.font = `700 ${labelFontSize}px "Noto Sans JP", sans-serif`;
           ctx.textAlign = 'center';
           ctx.textBaseline = 'top';
-          ctx.fillText(laneDef.label, x, y + r * 0.66);
+          ctx.fillText(laneDef.label, x, labelY);
         }
 
         // 5. ノーツ＆「両手！」橋渡しライン描画（遠い順＝奥から手前へ）
@@ -725,6 +743,10 @@ export const PerspectiveStage = forwardRef<PerspectiveStageHandle, Props>(
       return () => {
         cancelAnimationFrame(rafId);
         observer.disconnect();
+        orientationTimers.forEach((id) => window.clearTimeout(id));
+        window.removeEventListener('resize', handleOrientationOrResize);
+        window.removeEventListener('orientationchange', handleOrientationOrResize);
+        window.visualViewport?.removeEventListener('resize', updateSize);
       };
     }, [runtimeNotesRef, songBeatRef, countInRemainingRef]);
 
