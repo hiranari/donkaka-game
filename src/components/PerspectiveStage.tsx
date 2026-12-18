@@ -6,11 +6,20 @@ import {
 } from 'react';
 import {
   LANE_DEFINITIONS,
-  type ChartCue,
   type DonkakaChartV1,
   type Lane,
 } from 'donkaka-chart';
 import type { JudgmentType, RuntimeNote } from '../engine/gameEngine';
+import {
+  createInitialPerformersState,
+  drawFestivalLanterns,
+  drawStagePerformers,
+  findActiveCue,
+  resolvePerformerPose,
+  stepPerformersState,
+  triggerPerformerReaction,
+  triggerPerformerStrike,
+} from './stageCharacters';
 
 export interface PerspectiveStageHandle {
   triggerLaneFlash: (lane: Lane, strength?: number) => void;
@@ -27,6 +36,8 @@ interface Props {
   runtimeNotesRef: React.MutableRefObject<RuntimeNote[]>;
   songBeatRef: React.MutableRefObject<number>;
   isPlaying: boolean;
+  isFinished: boolean;
+  combo: number;
   countInRemainingRef: React.MutableRefObject<number>;
 }
 
@@ -138,17 +149,6 @@ function groupVisibleNotes(
   return groups;
 }
 
-function findActiveCue(
-  cues: readonly ChartCue[] | undefined,
-  beat: number,
-): ChartCue | undefined {
-  if (!cues) return undefined;
-  return cues.find((cue) => {
-    const dur = cue.durationBeats ?? 1.25;
-    return beat >= cue.beat && beat <= cue.beat + dur;
-  });
-}
-
 function drawRoundedPill(
   ctx: CanvasRenderingContext2D,
   cx: number,
@@ -165,7 +165,15 @@ function drawRoundedPill(
 
 export const PerspectiveStage = forwardRef<PerspectiveStageHandle, Props>(
   function PerspectiveStage(
-    { chart, runtimeNotesRef, songBeatRef, isPlaying, countInRemainingRef },
+    {
+      chart,
+      runtimeNotesRef,
+      songBeatRef,
+      isPlaying,
+      isFinished,
+      combo,
+      countInRemainingRef,
+    },
     ref,
   ) {
     const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -174,8 +182,11 @@ export const PerspectiveStage = forwardRef<PerspectiveStageHandle, Props>(
     const particlesRef = useRef<FireworkParticle[]>([]);
     const ringsRef = useRef<RingWave[]>([]);
     const popupsRef = useRef<FloatingJudgment[]>([]);
+    const performersRef = useRef(createInitialPerformersState());
     const chartRef = useRef(chart);
     const isPlayingRef = useRef(isPlaying);
+    const isFinishedRef = useRef(isFinished);
+    const comboRef = useRef(combo);
 
     useEffect(() => {
       chartRef.current = chart;
@@ -185,18 +196,28 @@ export const PerspectiveStage = forwardRef<PerspectiveStageHandle, Props>(
       isPlayingRef.current = isPlaying;
     }, [isPlaying]);
 
+    useEffect(() => {
+      isFinishedRef.current = isFinished;
+    }, [isFinished]);
+
+    useEffect(() => {
+      comboRef.current = combo;
+    }, [combo]);
+
     useImperativeHandle(ref, () => ({
       triggerLaneFlash(lane: Lane, strength = 1) {
         laneFlashRef.current[lane] = Math.max(
           laneFlashRef.current[lane],
           Math.min(1.2, strength),
         );
+        triggerPerformerStrike(performersRef.current, lane);
       },
       spawnHitEffect(
         lane: Lane,
         judgment: JudgmentType,
         isBothHands = false,
       ) {
+        triggerPerformerReaction(performersRef.current, lane, judgment);
         const { width, height } = sizeRef.current;
         const { x, y, laneW } = getLaneCenterX(lane, 0, width, height);
         const laneDef = LANE_DEFINITIONS[lane];
@@ -261,6 +282,7 @@ export const PerspectiveStage = forwardRef<PerspectiveStageHandle, Props>(
         particlesRef.current = [];
         ringsRef.current = [];
         popupsRef.current = [];
+        performersRef.current = createInitialPerformersState();
       },
     }));
 
@@ -321,6 +343,21 @@ export const PerspectiveStage = forwardRef<PerspectiveStageHandle, Props>(
         );
         const currentBeat = songBeatRef.current;
         const activeChart = chartRef.current;
+        const farScale = projectDepth(1).scale;
+        const topWidth = bottomWidth * farScale;
+        const bottomLeft = centerX - bottomWidth / 2;
+        const topLeft = centerX - topWidth / 2;
+
+        stepPerformersState(performersRef.current, dt);
+        const activeCue = isPlayingRef.current
+          ? findActiveCue(activeChart.cues, currentBeat)
+          : undefined;
+        const performerPose = resolvePerformerPose(
+          isPlayingRef.current,
+          isFinishedRef.current,
+          activeCue,
+          countInRemainingRef.current,
+        );
 
         // 1. 背景（夜のお祭りステージ）
         const bgGrad = ctx.createLinearGradient(0, 0, 0, H);
@@ -345,11 +382,37 @@ export const PerspectiveStage = forwardRef<PerspectiveStageHandle, Props>(
         ctx.fillStyle = horizonGlow;
         ctx.fillRect(0, 0, W, H);
 
+        // 1b. 背景の提灯＆左右お祭りマスコット（レーンより奥・袖に配置）
+        drawFestivalLanterns({
+          ctx,
+          width: W,
+          height: H,
+          horizonY,
+          centerX,
+          topWidth,
+          bottomWidth,
+          currentBeat,
+          isPlaying: isPlayingRef.current,
+          combo: comboRef.current,
+        });
+
+        drawStagePerformers({
+          ctx,
+          width: W,
+          height: H,
+          horizonY,
+          judgeY,
+          centerX,
+          bottomWidth,
+          currentBeat,
+          isPlaying: isPlayingRef.current,
+          pose: performerPose,
+          activeCue,
+          state: performersRef.current,
+          combo: comboRef.current,
+        });
+
         // 2. 奥行き4レーンの台形背景＆フラッシュ
-        const farScale = projectDepth(1).scale;
-        const topWidth = bottomWidth * farScale;
-        const bottomLeft = centerX - bottomWidth / 2;
-        const topLeft = centerX - topWidth / 2;
 
         // レーン板ベース
         ctx.beginPath();
@@ -705,7 +768,7 @@ export const PerspectiveStage = forwardRef<PerspectiveStageHandle, Props>(
         }
         popupsRef.current = nextPopups;
 
-        // 9. カウントイン表示 & 将来の所作キュー（cues）掛け声表示
+        // 9. カウントイン表示 & 所作キュー（cues）掛け声表示
         const countRem = countInRemainingRef.current;
         if (isPlayingRef.current && countRem > 0) {
           const countNum = Math.ceil(countRem);
@@ -719,21 +782,19 @@ export const PerspectiveStage = forwardRef<PerspectiveStageHandle, Props>(
           ctx.strokeText(String(countNum), centerX, H * 0.42);
           ctx.fillText(String(countNum), centerX, H * 0.42);
           ctx.restore();
-        } else if (isPlayingRef.current) {
-          const activeCue = findActiveCue(activeChart.cues, currentBeat);
-          if (activeCue?.label) {
-            ctx.save();
-            const cueY = Math.max(28, horizonY * 0.65);
-            ctx.font = '900 18px "Noto Sans JP", sans-serif';
-            ctx.textAlign = 'center';
-            ctx.textBaseline = 'middle';
-            ctx.strokeStyle = 'rgba(15, 8, 28, 0.9)';
-            ctx.lineWidth = 4;
-            ctx.strokeText(activeCue.label, centerX, cueY);
-            ctx.fillStyle = '#ffd166';
-            ctx.fillText(activeCue.label, centerX, cueY);
-            ctx.restore();
-          }
+        }
+        if (isPlayingRef.current && activeCue?.label) {
+          ctx.save();
+          const cueY = Math.max(24, horizonY * 0.65);
+          ctx.font = '900 18px "Noto Sans JP", sans-serif';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.strokeStyle = 'rgba(15, 8, 28, 0.9)';
+          ctx.lineWidth = 4;
+          ctx.strokeText(activeCue.label, centerX, cueY);
+          ctx.fillStyle = '#ffd166';
+          ctx.fillText(activeCue.label, centerX, cueY);
+          ctx.restore();
         }
 
         rafId = requestAnimationFrame(render);

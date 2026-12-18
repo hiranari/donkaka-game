@@ -269,6 +269,8 @@ export function App() {
             runtimeNotesRef={runtimeNotesRef}
             songBeatRef={songBeatRef}
             isPlaying={phase === 'playing'}
+            isFinished={phase === 'finished'}
+            combo={stats.combo}
             countInRemainingRef={countInRemainingRef}
           />
 
