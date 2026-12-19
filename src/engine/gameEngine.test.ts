@@ -2,6 +2,9 @@ import { describe, expect, it } from 'vitest';
 import type { DonkakaChartV1 } from 'donkaka-chart';
 import {
   applyJudgmentToStats,
+  clampTimingOffsetMs,
+  computeAccuracyPercent,
+  computeClearRank,
   createInitialStats,
   createRuntimeNotes,
   processTap,
@@ -65,5 +68,38 @@ describe('gameEngine', () => {
     stats = applyJudgmentToStats(stats, 'MISS', false);
     expect(stats.combo).toBe(0);
     expect(stats.miss).toBe(1);
+  });
+
+  it('applies timing offsetMs cleanly to tap and miss checks', () => {
+    const runtime = createRuntimeNotes(TEST_CHART);
+    // 0.25 beats = 125ms late, but with +100ms offset -> 25ms (PERFECT)
+    const hit = processTap(2, 0.25, 120, runtime, 100);
+    expect(hit.matched).toBe(true);
+    expect(hit.judgment).toBe('PERFECT');
+
+    // Note at beat 2: at 2.46 beats (230ms late) with +100ms offset -> 130ms (not yet missed)
+    expect(sweepMissedNotes(2.46, 120, runtime, 100)).toHaveLength(0);
+    // At 2.70 beats (350ms late) with +100ms offset -> 250ms > 210ms (missed)
+    expect(sweepMissedNotes(2.7, 120, runtime, 100)).toHaveLength(2);
+  });
+
+  it('computes accuracy, clear rank, and clamps timing offset', () => {
+    expect(clampTimingOffsetMs(250)).toBe(120);
+    expect(clampTimingOffsetMs(-250)).toBe(-120);
+    expect(computeClearRank(98, 0)).toBe('S');
+    expect(computeClearRank(98, 1)).toBe('A');
+    expect(computeClearRank(85, 2)).toBe('A');
+    expect(computeClearRank(74, 3)).toBe('B');
+    expect(computeClearRank(50, 5)).toBe('C');
+
+    const stats = {
+      score: 5000,
+      combo: 3,
+      maxCombo: 3,
+      perfect: 3,
+      good: 1,
+      miss: 0,
+    };
+    expect(computeAccuracyPercent(stats)).toBe(88);
   });
 });

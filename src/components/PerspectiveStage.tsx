@@ -28,6 +28,7 @@ export interface PerspectiveStageHandle {
     judgment: JudgmentType,
     isBothHands?: boolean,
   ) => void;
+  spawnComboMilestone: (combo: number) => void;
   clearEffects: () => void;
 }
 
@@ -275,6 +276,36 @@ export const PerspectiveStage = forwardRef<PerspectiveStageHandle, Props>(
           color: isPerfect ? '#ffd166' : '#7dd3fc',
           life: 0,
           maxLife: isPerfect ? 0.55 : 0.42,
+        });
+      },
+      spawnComboMilestone(milestoneCombo: number) {
+        const { width, height } = sizeRef.current;
+        const burstY = height * 0.24;
+        const palette = ['#ffd166', '#ff6b4a', '#72efdd', '#ffef9f', '#ffffff'];
+        for (const bx of [width * 0.25, width * 0.75]) {
+          for (let i = 0; i < 16; i++) {
+            const angle = (Math.PI * 2 * i) / 16 + Math.random() * 0.2;
+            const speed = 75 + Math.random() * 125;
+            particlesRef.current.push({
+              x: bx,
+              y: burstY,
+              vx: Math.cos(angle) * speed,
+              vy: Math.sin(angle) * speed - 35,
+              radius: 2.8 + Math.random() * 2,
+              color: palette[i % palette.length],
+              life: 0,
+              maxLife: 0.68 + Math.random() * 0.16,
+            });
+          }
+        }
+        popupsRef.current.push({
+          x: width * 0.5,
+          y: height * 0.28,
+          text: `${milestoneCombo} COMBO!`,
+          subText: '絶好調！',
+          color: '#ffd166',
+          life: 0,
+          maxLife: 0.85,
         });
       },
       clearEffects() {

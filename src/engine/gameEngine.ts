@@ -91,6 +91,27 @@ export function getChartEndBeat(chart: DonkakaChartV1): number {
   return Math.ceil((maxBeat + 2) / measure) * measure;
 }
 
+export type ClearRank = 'S' | 'A' | 'B' | 'C';
+
+export const TIMING_OFFSET_LIMIT_MS = 120;
+
+export function clampTimingOffsetMs(ms: number): number {
+  return Math.max(-TIMING_OFFSET_LIMIT_MS, Math.min(TIMING_OFFSET_LIMIT_MS, Math.round(ms)));
+}
+
+export function computeAccuracyPercent(stats: GameStats): number {
+  const total = stats.perfect + stats.good + stats.miss;
+  if (total === 0) return 100;
+  return Math.round(((stats.perfect + stats.good * 0.5) / total) * 100);
+}
+
+export function computeClearRank(accuracyPercent: number, missCount: number): ClearRank {
+  if (accuracyPercent >= 95 && missCount === 0) return 'S';
+  if (accuracyPercent >= 85) return 'A';
+  if (accuracyPercent >= 70) return 'B';
+  return 'C';
+}
+
 /**
  * ユーザーのレーン打鍵を判定する。
  * 判定ウィンドウ内に未処理ノーツがあれば状態を更新して結果を返す。
@@ -100,6 +121,7 @@ export function processTap(
   songBeat: number,
   bpm: number,
   notes: RuntimeNote[],
+  offsetMs = 0,
 ): TapMatchResult {
   const msPerBeat = 60000 / bpm;
 
@@ -109,7 +131,7 @@ export function processTap(
 
   for (const note of notes) {
     if (note.status !== 'pending' || note.lane !== lane) continue;
-    const deltaMs = (songBeat - note.beat) * msPerBeat;
+    const deltaMs = (songBeat - note.beat) * msPerBeat - offsetMs;
     const absMs = Math.abs(deltaMs);
     if (absMs <= JUDGMENT_WINDOWS_MS.MISS && absMs < bestAbsMs) {
       bestAbsMs = absMs;
@@ -157,13 +179,14 @@ export function sweepMissedNotes(
   songBeat: number,
   bpm: number,
   notes: RuntimeNote[],
+  offsetMs = 0,
 ): RuntimeNote[] {
   const msPerBeat = 60000 / bpm;
   const missed: RuntimeNote[] = [];
 
   for (const note of notes) {
     if (note.status !== 'pending') continue;
-    const lateMs = (songBeat - note.beat) * msPerBeat;
+    const lateMs = (songBeat - note.beat) * msPerBeat - offsetMs;
     if (lateMs > JUDGMENT_WINDOWS_MS.MISS) {
       note.status = 'missed';
       note.judgment = 'MISS';

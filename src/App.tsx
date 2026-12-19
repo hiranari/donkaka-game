@@ -10,16 +10,54 @@ import { TouchPads } from './components/TouchPads';
 import { SAMPLE_CHARTS } from './data/charts';
 import {
   applyJudgmentToStats,
+  clampTimingOffsetMs,
+  computeAccuracyPercent,
+  computeClearRank,
   createInitialStats,
   createRuntimeNotes,
   getChartEndBeat,
   processTap,
   sweepMissedNotes,
+  type ClearRank,
   type GameStats,
   type RuntimeNote,
 } from './engine/gameEngine';
 
 type GamePhase = 'ready' | 'playing' | 'finished';
+
+const OFFSET_STORAGE_KEY = 'donkaka-game:offset-ms:v1';
+const BEST_SCORES_STORAGE_KEY = 'donkaka-game:best-scores:v1';
+
+const RANK_LABELS: Record<ClearRank, string> = {
+  S: '極・S',
+  A: '優・A',
+  B: '良・B',
+  C: '可・C',
+};
+
+function loadTimingOffset(): number {
+  try {
+    const raw = localStorage.getItem(OFFSET_STORAGE_KEY);
+    if (!raw) return 0;
+    const parsed = Number(raw);
+    return Number.isFinite(parsed) ? clampTimingOffsetMs(parsed) : 0;
+  } catch {
+    return 0;
+  }
+}
+
+function loadBestScores(): Record<string, number> {
+  try {
+    const raw = localStorage.getItem(BEST_SCORES_STORAGE_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw) as unknown;
+    return typeof parsed === 'object' && parsed !== null
+      ? (parsed as Record<string, number>)
+      : {};
+  } catch {
+    return {};
+  }
+}
 
 const KEY_TO_LANE: Record<string, Lane> = {
   KeyD: 0,
@@ -39,6 +77,10 @@ export function App() {
   const [stats, setStats] = useState<GameStats>(createInitialStats);
   const [metronomeOn, setMetronomeOn] = useState(true);
   const [guideAudioOn, setGuideAudioOn] = useState(false);
+  const [timingOffsetMs, setTimingOffsetMs] = useState<number>(loadTimingOffset);
+  const [bestScores, setBestScores] =
+    useState<Record<string, number>>(loadBestScores);
+  const [isNewRecord, setIsNewRecord] = useState(false);
   const [progressRatio, setProgressRatio] = useState(0);
   const [pressedKeys, setPressedKeys] = useState<[boolean, boolean, boolean, boolean]>([
     false,
@@ -57,10 +99,28 @@ export function App() {
 
   const phaseRef = useRef<GamePhase>(phase);
   phaseRef.current = phase;
+  const statsRef = useRef<GameStats>(stats);
+  statsRef.current = stats;
   const metronomeRef = useRef(metronomeOn);
   metronomeRef.current = metronomeOn;
   const guideAudioRef = useRef(guideAudioOn);
   guideAudioRef.current = guideAudioOn;
+  const timingOffsetRef = useRef(timingOffsetMs);
+  timingOffsetRef.current = timingOffsetMs;
+  const bestScoresRef = useRef(bestScores);
+  bestScoresRef.current = bestScores;
+
+  const adjustTimingOffset = (deltaMs: number) => {
+    setTimingOffsetMs((prev) => {
+      const next = clampTimingOffsetMs(prev + deltaMs);
+      try {
+        localStorage.setItem(OFFSET_STORAGE_KEY, String(next));
+      } catch {
+        // ignore storage quota errors
+      }
+      return next;
+    });
+  };
 
   const resetChartState = useCallback((targetChart: DonkakaChartV1) => {
     const countIn = targetChart.meta.countInBeats ?? 4;
@@ -69,7 +129,10 @@ export function App() {
     countInRemainingRef.current = countIn;
     lastMetronomeBeatRef.current = -countIn - 1;
     playedGuideIndicesRef.current = new Set();
-    setStats(createInitialStats());
+    const initial = createInitialStats();
+    statsRef.current = initial;
+    setStats(initial);
+    setIsNewRecord(false);
     setProgressRatio(0);
     stageRef.current?.clearEffects();
   }, []);
@@ -109,6 +172,7 @@ export function App() {
         songBeatRef.current,
         chart.meta.bpm,
         runtimeNotesRef.current,
+        timingOffsetRef.current,
       );
 
       if (result.matched && result.note && result.judgment) {
@@ -118,9 +182,16 @@ export function App() {
           result.judgment,
           result.isBothHands,
         );
-        const judgment = result.judgment;
-        const bothHands = result.isBothHands;
-        setStats((prev) => applyJudgmentToStats(prev, judgment, bothHands));
+        const nextStats = applyJudgmentToStats(
+          statsRef.current,
+          result.judgment,
+          result.isBothHands,
+        );
+        statsRef.current = nextStats;
+        setStats(nextStats);
+        if (nextStats.combo > 0 && nextStats.combo % 10 === 0) {
+          stageRef.current?.spawnComboMilestone(nextStats.combo);
+        }
       } else {
         taikoAudio.play(LANE_DEFINITIONS[lane].defaultSound);
       }
@@ -179,23 +250,37 @@ export function App() {
         beat,
         chart.meta.bpm,
         runtimeNotesRef.current,
+        timingOffsetRef.current,
       );
       if (missed.length > 0) {
+        let nextStats = statsRef.current;
         for (const m of missed) {
           stageRef.current?.spawnHitEffect(m.lane, 'MISS');
+          nextStats = applyJudgmentToStats(nextStats, 'MISS', m.isBothHands);
         }
-        setStats((prev) => {
-          let next = prev;
-          for (const m of missed) {
-            next = applyJudgmentToStats(next, 'MISS', m.isBothHands);
-          }
-          return next;
-        });
+        statsRef.current = nextStats;
+        setStats(nextStats);
       }
 
       setProgressRatio(Math.max(0, Math.min(1, beat / endBeat)));
 
       if (beat >= endBeat) {
+        const finalScore = statsRef.current.score;
+        const prevBest = bestScoresRef.current[chart.meta.id] ?? 0;
+        if (finalScore > prevBest && finalScore > 0) {
+          const updated = {
+            ...bestScoresRef.current,
+            [chart.meta.id]: finalScore,
+          };
+          bestScoresRef.current = updated;
+          setBestScores(updated);
+          setIsNewRecord(true);
+          try {
+            localStorage.setItem(BEST_SCORES_STORAGE_KEY, JSON.stringify(updated));
+          } catch {
+            // ignore storage errors
+          }
+        }
         setPhase('finished');
         return;
       }
@@ -251,11 +336,8 @@ export function App() {
     };
   }, [handleHitLane, startGame, stopGame]);
 
-  const totalJudged = stats.perfect + stats.good + stats.miss;
-  const accuracy =
-    totalJudged > 0
-      ? Math.round(((stats.perfect + stats.good * 0.5) / totalJudged) * 100)
-      : 100;
+  const accuracy = computeAccuracyPercent(stats);
+  const clearRank = computeClearRank(accuracy, stats.miss);
 
   return (
     <div className="game-shell">
@@ -351,17 +433,25 @@ export function App() {
                 </div>
 
                 <div className="song-pills" role="tablist" aria-label="曲選択">
-                  {SAMPLE_CHARTS.map((item) => (
-                    <button
-                      key={item.meta.id}
-                      type="button"
-                      className={`song-pill ${item.meta.id === chart.meta.id ? 'is-selected' : ''}`}
-                      onClick={() => handleSelectChart(item.meta.id)}
-                    >
-                      <span className="song-pill-title">{item.meta.title}</span>
-                      <span className="song-bpm">BPM {item.meta.bpm}</span>
-                    </button>
-                  ))}
+                  {SAMPLE_CHARTS.map((item) => {
+                    const best = bestScores[item.meta.id];
+                    return (
+                      <button
+                        key={item.meta.id}
+                        type="button"
+                        className={`song-pill ${item.meta.id === chart.meta.id ? 'is-selected' : ''}`}
+                        onClick={() => handleSelectChart(item.meta.id)}
+                      >
+                        <span className="song-pill-title">
+                          {item.meta.title}
+                        </span>
+                        <span className="song-bpm">
+                          BPM {item.meta.bpm}
+                          {best ? ` · BEST ${best.toLocaleString()}` : ''}
+                        </span>
+                      </button>
+                    );
+                  })}
                 </div>
 
                 <div className="ready-action-row">
@@ -372,9 +462,32 @@ export function App() {
                   >
                     スタート！
                   </button>
-                  <span className="ready-meta-inline">
-                    {chart.notes.length}打 / 約{chart.meta.durationSec ?? 20}秒
-                  </span>
+                  <div
+                    className="offset-stepper"
+                    title="Bluetoothや端末ごとの音ズレ補正（遅く感じる時は+）"
+                  >
+                    <span className="offset-label">判定補正</span>
+                    <button
+                      type="button"
+                      className="offset-btn"
+                      onClick={() => adjustTimingOffset(-10)}
+                      aria-label="判定を10ms早くする"
+                    >
+                      −
+                    </button>
+                    <span className="offset-value">
+                      {timingOffsetMs > 0 ? `+${timingOffsetMs}` : timingOffsetMs}
+                      ms
+                    </span>
+                    <button
+                      type="button"
+                      className="offset-btn"
+                      onClick={() => adjustTimingOffset(10)}
+                      aria-label="判定を10ms遅くする"
+                    >
+                      ＋
+                    </button>
+                  </div>
                 </div>
 
                 <p className="ready-hint">
@@ -388,8 +501,13 @@ export function App() {
             <div className="stage-overlay">
               <div className="result-card">
                 <div className="result-header">
-                  <span className="ready-tag">おつかれさま！</span>
+                  <span className={`rank-badge rank-${clearRank}`}>
+                    {RANK_LABELS[clearRank]}
+                  </span>
                   <h2>{chart.meta.title}</h2>
+                  {isNewRecord && (
+                    <span className="new-record-badge">NEW RECORD!</span>
+                  )}
                 </div>
                 <div className="result-score-row">
                   <div>
