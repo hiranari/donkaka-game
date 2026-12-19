@@ -94,11 +94,12 @@ function projectDepth(z: number): { t: number; scale: number } {
 }
 
 function getStageGeometry(width: number, height: number) {
-  const horizonY = height * 0.16;
-  const judgeY = height * 0.82;
-  const bottomWidth = Math.min(width * 0.94, height * 2.65);
+  const horizonY = height * 0.12;
+  const judgeY = height * 0.75;
+  const bottomWidth = Math.min(width * 0.8, height * 2.35);
+  const apronWidth = width;
   const centerX = width * 0.5;
-  return { horizonY, judgeY, bottomWidth, centerX };
+  return { horizonY, judgeY, bottomWidth, apronWidth, centerX };
 }
 
 function getLaneCenterX(
@@ -280,32 +281,41 @@ export const PerspectiveStage = forwardRef<PerspectiveStageHandle, Props>(
       },
       spawnComboMilestone(milestoneCombo: number) {
         const { width, height } = sizeRef.current;
-        const burstY = height * 0.24;
-        const palette = ['#ffd166', '#ff6b4a', '#72efdd', '#ffef9f', '#ffffff'];
-        for (const bx of [width * 0.25, width * 0.75]) {
-          for (let i = 0; i < 16; i++) {
-            const angle = (Math.PI * 2 * i) / 16 + Math.random() * 0.2;
-            const speed = 75 + Math.random() * 125;
+        const burstY = height * 0.23;
+        const palette = ['#ffffff', '#ffd166', '#ffef9f', '#ff4d6d', '#72efdd'];
+        for (const bx of [width * 0.2, width * 0.8]) {
+          ringsRef.current.push({
+            x: bx,
+            y: burstY,
+            startRadius: 8,
+            endRadius: Math.min(width, height) * 0.24,
+            color: '#ffd166',
+            life: 0,
+            maxLife: 0.65,
+          });
+          for (let i = 0; i < 26; i++) {
+            const angle = (Math.PI * 2 * i) / 26 + (Math.random() - 0.5) * 0.22;
+            const speed = 95 + Math.random() * 175;
             particlesRef.current.push({
               x: bx,
               y: burstY,
               vx: Math.cos(angle) * speed,
-              vy: Math.sin(angle) * speed - 35,
-              radius: 2.8 + Math.random() * 2,
+              vy: Math.sin(angle) * speed - 45,
+              radius: 3.8 + Math.random() * 2.8,
               color: palette[i % palette.length],
               life: 0,
-              maxLife: 0.68 + Math.random() * 0.16,
+              maxLife: 0.92 + Math.random() * 0.26,
             });
           }
         }
         popupsRef.current.push({
           x: width * 0.5,
-          y: height * 0.28,
+          y: height * 0.27,
           text: `${milestoneCombo} COMBO!`,
-          subText: '絶好調！',
+          subText: 'お祭りフィーバー！',
           color: '#ffd166',
           life: 0,
-          maxLife: 0.85,
+          maxLife: 1.05,
         });
       },
       clearEffects() {
@@ -368,16 +378,15 @@ export const PerspectiveStage = forwardRef<PerspectiveStageHandle, Props>(
         lastTime = now;
 
         const { width: W, height: H } = sizeRef.current;
-        const { horizonY, judgeY, bottomWidth, centerX } = getStageGeometry(
-          W,
-          H,
-        );
+        const { horizonY, judgeY, bottomWidth, apronWidth, centerX } =
+          getStageGeometry(W, H);
         const currentBeat = songBeatRef.current;
         const activeChart = chartRef.current;
         const farScale = projectDepth(1).scale;
         const topWidth = bottomWidth * farScale;
         const bottomLeft = centerX - bottomWidth / 2;
         const topLeft = centerX - topWidth / 2;
+        const apronLeft = centerX - apronWidth / 2;
 
         stepPerformersState(performersRef.current, dt);
         const activeCue = isPlayingRef.current
@@ -443,61 +452,86 @@ export const PerspectiveStage = forwardRef<PerspectiveStageHandle, Props>(
           combo: comboRef.current,
         });
 
-        // 2. 奥行き4レーンの台形背景＆フラッシュ
-
-        // レーン板ベース
+        // 2. 奥行き4レーンの台形背景＆直接タップ領域エプロン
         ctx.beginPath();
         ctx.moveTo(topLeft, horizonY);
         ctx.lineTo(topLeft + topWidth, horizonY);
-        ctx.lineTo(bottomLeft + bottomWidth, H);
-        ctx.lineTo(bottomLeft, H);
+        ctx.lineTo(bottomLeft + bottomWidth, judgeY);
+        ctx.lineTo(apronLeft + apronWidth, H);
+        ctx.lineTo(apronLeft, H);
+        ctx.lineTo(bottomLeft, judgeY);
         ctx.closePath();
-        ctx.fillStyle = 'rgba(16, 14, 30, 0.9)';
+        ctx.fillStyle = 'rgba(14, 12, 28, 0.88)';
         ctx.fill();
 
         for (let i = 0; i < 4; i++) {
           const laneDef = LANE_DEFINITIONS[i];
           const flash = laneFlashRef.current[i];
           if (flash > 0) {
-            laneFlashRef.current[i] = Math.max(0, flash - dt * 5.2);
+            laneFlashRef.current[i] = Math.max(0, flash - dt * 4.4);
           }
 
           const tl = topLeft + (topWidth / 4) * i;
           const tr = topLeft + (topWidth / 4) * (i + 1);
-          const bl = bottomLeft + (bottomWidth / 4) * i;
-          const br = bottomLeft + (bottomWidth / 4) * (i + 1);
+          const jl = bottomLeft + (bottomWidth / 4) * i;
+          const jr = bottomLeft + (bottomWidth / 4) * (i + 1);
+          const al = apronLeft + (apronWidth / 4) * i;
+          const ar = apronLeft + (apronWidth / 4) * (i + 1);
 
-          // レーン毎のうっすらした色帯
+          // 上段ハイウェイ（horizonY -> judgeY）の色帯＋タップ発光ビーム
           ctx.beginPath();
           ctx.moveTo(tl, horizonY);
           ctx.lineTo(tr, horizonY);
-          ctx.lineTo(br, H);
-          ctx.lineTo(bl, H);
+          ctx.lineTo(jr, judgeY);
+          ctx.lineTo(jl, judgeY);
           ctx.closePath();
-          const baseAlpha = i === 1 || i === 2 ? 0.075 : 0.055;
-          ctx.fillStyle = hexToRgba(laneDef.color, baseAlpha + flash * 0.28);
+          const baseAlpha = i === 1 || i === 2 ? 0.08 : 0.055;
+          ctx.fillStyle = hexToRgba(laneDef.color, baseAlpha + flash * 0.42);
           ctx.fill();
 
-          // レーン境界線
+          // 下段ダイレクトタップ領域（judgeY -> H）の色帯＋強いタップフィードバック
+          ctx.beginPath();
+          ctx.moveTo(jl, judgeY);
+          ctx.lineTo(jr, judgeY);
+          ctx.lineTo(ar, H);
+          ctx.lineTo(al, H);
+          ctx.closePath();
+          ctx.fillStyle = hexToRgba(
+            flash > 0.1 ? laneDef.glowColor : laneDef.color,
+            0.12 + flash * 0.44,
+          );
+          ctx.fill();
+
+          // 下端のレーン識別アクセントバー
+          ctx.fillStyle = hexToRgba(
+            flash > 0.1 ? '#ffffff' : laneDef.color,
+            0.45 + flash * 0.55,
+          );
+          ctx.fillRect(al + 2, H - 4, ar - al - 4, 4);
+
+          // レーン境界線（上段〜下段タップ領域まで一気通貫）
           ctx.strokeStyle =
             i === 2
-              ? 'rgba(255, 224, 130, 0.34)' // 左右の手の境界は少し強調
-              : 'rgba(255, 255, 255, 0.14)';
-          ctx.lineWidth = i === 2 ? 2 : 1;
+              ? 'rgba(255, 224, 130, 0.46)'
+              : 'rgba(255, 255, 255, 0.18)';
+          ctx.lineWidth = i === 2 ? 2.2 : 1.2;
           ctx.beginPath();
           ctx.moveTo(tl, horizonY);
-          ctx.lineTo(bl, H);
+          ctx.lineTo(jl, judgeY);
+          ctx.lineTo(al, H);
           ctx.stroke();
         }
 
-        // 外枠（右端）
-        ctx.strokeStyle = 'rgba(255, 215, 130, 0.35)';
+        // 外枠（左端・右端）
+        ctx.strokeStyle = 'rgba(255, 215, 130, 0.38)';
         ctx.lineWidth = 2;
         ctx.beginPath();
         ctx.moveTo(topLeft, horizonY);
-        ctx.lineTo(bottomLeft, H);
+        ctx.lineTo(bottomLeft, judgeY);
+        ctx.lineTo(apronLeft, H);
         ctx.moveTo(topLeft + topWidth, horizonY);
-        ctx.lineTo(bottomLeft + bottomWidth, H);
+        ctx.lineTo(bottomLeft + bottomWidth, judgeY);
+        ctx.lineTo(apronLeft + apronWidth, H);
         ctx.stroke();
 
         // 3. 拍線・小節線（奥行きスクロール）
@@ -550,14 +584,18 @@ export const PerspectiveStage = forwardRef<PerspectiveStageHandle, Props>(
           ctx.stroke();
           ctx.restore();
 
-          // レーン位置ラベル（判定ライン下・下端からはみ出さないようクランプ）
-          const labelFontSize = Math.max(9, Math.min(13, laneW * 0.13));
-          const labelY = Math.min(H - labelFontSize - 3, y + r * 0.62);
-          ctx.fillStyle = 'rgba(255, 255, 255, 0.72)';
-          ctx.font = `700 ${labelFontSize}px "Noto Sans JP", sans-serif`;
+          // レーン位置ラベル（判定ライン下の直接タップ領域内に控えめに表示）
+          const labelFontSize = Math.max(10, Math.min(14, laneW * 0.12));
+          const apronCenterX = apronLeft + (apronWidth / 4) * (i + 0.5);
+          const labelY = Math.min(H - labelFontSize - 10, y + r * 0.72);
+          ctx.fillStyle =
+            flash > 0.15
+              ? 'rgba(255, 255, 255, 0.96)'
+              : 'rgba(255, 255, 255, 0.55)';
+          ctx.font = `800 ${labelFontSize}px "Noto Sans JP", sans-serif`;
           ctx.textAlign = 'center';
           ctx.textBaseline = 'top';
-          ctx.fillText(laneDef.label, x, labelY);
+          ctx.fillText(laneDef.label, apronCenterX, labelY);
         }
 
         // 5. ノーツ＆「両手！」橋渡しライン描画（遠い順＝奥から手前へ）

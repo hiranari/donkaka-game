@@ -25,6 +25,17 @@ import {
 
 type GamePhase = 'ready' | 'playing' | 'finished';
 
+interface TapDebugEntry {
+  id: number;
+  lane: Lane;
+  laneLabel: string;
+  beat: number;
+  matched: boolean;
+  judgment?: string;
+  timingLabel?: string;
+  noteInfo?: string;
+}
+
 const OFFSET_STORAGE_KEY = 'donkaka-game:offset-ms:v1';
 const BEST_SCORES_STORAGE_KEY = 'donkaka-game:best-scores:v1';
 
@@ -77,6 +88,9 @@ export function App() {
   const [stats, setStats] = useState<GameStats>(createInitialStats);
   const [metronomeOn, setMetronomeOn] = useState(true);
   const [guideAudioOn, setGuideAudioOn] = useState(false);
+  const [debugOverlayOn, setDebugOverlayOn] = useState(false);
+  const [debugEntries, setDebugEntries] = useState<TapDebugEntry[]>([]);
+  const [milestonePulseKey, setMilestonePulseKey] = useState(0);
   const [timingOffsetMs, setTimingOffsetMs] = useState<number>(loadTimingOffset);
   const [bestScores, setBestScores] =
     useState<Record<string, number>>(loadBestScores);
@@ -105,6 +119,9 @@ export function App() {
   metronomeRef.current = metronomeOn;
   const guideAudioRef = useRef(guideAudioOn);
   guideAudioRef.current = guideAudioOn;
+  const debugOverlayRef = useRef(debugOverlayOn);
+  debugOverlayRef.current = debugOverlayOn;
+  const debugSeqRef = useRef(0);
   const timingOffsetRef = useRef(timingOffsetMs);
   timingOffsetRef.current = timingOffsetMs;
   const bestScoresRef = useRef(bestScores);
@@ -132,6 +149,8 @@ export function App() {
     const initial = createInitialStats();
     statsRef.current = initial;
     setStats(initial);
+    setMilestonePulseKey(0);
+    setDebugEntries([]);
     setIsNewRecord(false);
     setProgressRatio(0);
     stageRef.current?.clearEffects();
@@ -167,13 +186,39 @@ export function App() {
         return;
       }
 
+      const currentBeat = songBeatRef.current;
       const result = processTap(
         lane,
-        songBeatRef.current,
+        currentBeat,
         chart.meta.bpm,
         runtimeNotesRef.current,
         timingOffsetRef.current,
       );
+
+      if (debugOverlayRef.current) {
+        const seq = ++debugSeqRef.current;
+        const laneDef = LANE_DEFINITIONS[lane];
+        let timingLabel: string | undefined;
+        let noteInfo: string | undefined;
+        if (result.matched && result.note && result.deltaMs !== undefined) {
+          const rounded = Math.round(result.deltaMs);
+          const dir = rounded < -3 ? 'EARLY' : rounded > 3 ? 'LATE' : 'JUST';
+          const signed = rounded > 0 ? `+${rounded}` : `${rounded}`;
+          timingLabel = `${dir} (${signed}ms)`;
+          noteInfo = `${result.note.label}@b${result.note.beat}${result.isBothHands ? '[両手]' : ''}`;
+        }
+        const entry: TapDebugEntry = {
+          id: seq,
+          lane,
+          laneLabel: laneDef.label,
+          beat: Number(currentBeat.toFixed(2)),
+          matched: result.matched,
+          judgment: result.judgment,
+          timingLabel,
+          noteInfo,
+        };
+        setDebugEntries((prev) => [entry, ...prev].slice(0, 3));
+      }
 
       if (result.matched && result.note && result.judgment) {
         taikoAudio.play(result.note.sound);
@@ -190,6 +235,7 @@ export function App() {
         statsRef.current = nextStats;
         setStats(nextStats);
         if (nextStats.combo > 0 && nextStats.combo % 10 === 0) {
+          setMilestonePulseKey((k) => k + 1);
           stageRef.current?.spawnComboMilestone(nextStats.combo);
         }
       } else {
@@ -356,7 +402,12 @@ export function App() {
             countInRemainingRef={countInRemainingRef}
           />
 
-          {/* 再生中のみ上端プログレス＆左右コーナーに最小限のフローティングHUD（中央上空は将来の背景キャラ用に開放） */}
+          <TouchPads
+            onHitLane={handleHitLane}
+            externalPressedLanes={pressedKeys}
+          />
+
+          {/* 再生中のスリム上部HUD＆常時表示コンボ（中央上空・背景キャラ領域は開放） */}
           {phase === 'playing' && (
             <>
               <div className="progress-track" aria-hidden="true">
@@ -399,13 +450,50 @@ export function App() {
                     </span>
                   </div>
                   <div
-                    className={`hud-stat ${stats.combo >= 5 ? 'is-hot' : ''}`}
+                    key={milestonePulseKey}
+                    className={`hud-stat combo-counter ${
+                      stats.combo >= 10
+                        ? 'is-fever'
+                        : stats.combo >= 5
+                          ? 'is-hot'
+                          : ''
+                    } ${milestonePulseKey > 0 && stats.combo > 0 && stats.combo % 10 === 0 ? 'is-milestone-pop' : ''}`}
                   >
                     <span className="hud-stat-label">COMBO</span>
                     <span className="hud-stat-value">{stats.combo}</span>
                   </div>
                 </div>
               </div>
+
+              {debugOverlayOn && (
+                <div className="debug-overlay" aria-live="off">
+                  <div className="debug-title">
+                    判定デバッグ（補正: {timingOffsetMs > 0 ? `+${timingOffsetMs}` : timingOffsetMs}ms）
+                  </div>
+                  {debugEntries.length === 0 ? (
+                    <div className="debug-line is-muted">打鍵待ち…</div>
+                  ) : (
+                    debugEntries.map((entry) => (
+                      <div
+                        key={entry.id}
+                        className={`debug-line ${entry.matched ? 'is-hit' : 'is-empty'}`}
+                      >
+                        <span>
+                          L{entry.lane}({entry.laneLabel})
+                        </span>
+                        {entry.matched ? (
+                          <span>
+                            {' '}
+                            {entry.timingLabel} → {entry.noteInfo} [{entry.judgment}]
+                          </span>
+                        ) : (
+                          <span> 空振り @b{entry.beat}</span>
+                        )}
+                      </div>
+                    ))
+                  )}
+                </div>
+              )}
             </>
           )}
 
@@ -428,6 +516,13 @@ export function App() {
                       onClick={() => setGuideAudioOn((v) => !v)}
                     >
                       お手本 {guideAudioOn ? 'ON' : 'OFF'}
+                    </button>
+                    <button
+                      type="button"
+                      className={`hud-pill-btn ${debugOverlayOn ? 'is-on' : ''}`}
+                      onClick={() => setDebugOverlayOn((v) => !v)}
+                    >
+                      デバッグ {debugOverlayOn ? 'ON' : 'OFF'}
                     </button>
                   </div>
                 </div>
@@ -491,7 +586,7 @@ export function App() {
                 </div>
 
                 <p className="ready-hint">
-                  下の4パッドをタップ（両手同時押しOK）／ PC: D・F・J・K
+                  判定ライン付近の4レーンを直接タップ（両手同時押しOK）／ PC: D・F・J・K
                 </p>
               </div>
             </div>
@@ -550,8 +645,6 @@ export function App() {
             </div>
           )}
         </div>
-
-        <TouchPads onHitLane={handleHitLane} externalPressedLanes={pressedKeys} />
       </main>
     </div>
   );

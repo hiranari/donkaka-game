@@ -1,0 +1,31 @@
+{
+  "name": "donkaka-game — お祭り和太鼓リズムゲーム",
+  "short_name": "donkaka",
+  "description": "スマホ横画面・直接タップで遊べる奥行き4レーン和太鼓リズムゲーム",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "landscape",
+  "background_color": "#090717",
+  "theme_color": "#090717",
+  "icons": [
+    {
+      "src": "/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}

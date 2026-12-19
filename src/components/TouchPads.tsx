@@ -6,6 +6,10 @@ interface Props {
   externalPressedLanes?: readonly boolean[];
 }
 
+/**
+ * コンセプトB：判定ライン付近〜画面下端を直接タップする4分割マルチタッチ領域
+ * 下部パッドの箱をなくし、Canvas上の4レーンと一体化する透明オーバーレイ。
+ */
 export function TouchPads({ onHitLane, externalPressedLanes }: Props) {
   const [pressedLanes, setPressedLanes] = useState<[boolean, boolean, boolean, boolean]>([
     false,
@@ -13,7 +17,6 @@ export function TouchPads({ onHitLane, externalPressedLanes }: Props) {
     false,
     false,
   ]);
-  // マルチタッチ対応: pointerId ごとに押下中のレーンを管理
   const activePointersRef = useRef<Map<number, Lane>>(new Map());
 
   const syncPressedState = () => {
@@ -51,7 +54,11 @@ export function TouchPads({ onHitLane, externalPressedLanes }: Props) {
   };
 
   return (
-    <div className="touch-pads" role="group" aria-label="太鼓タップパッド">
+    <div
+      className="direct-lane-zones"
+      role="group"
+      aria-label="4レーン直接タップ領域"
+    >
       {LANE_DEFINITIONS.map((laneDef) => {
         const isActive =
           pressedLanes[laneDef.lane] ||
@@ -61,11 +68,11 @@ export function TouchPads({ onHitLane, externalPressedLanes }: Props) {
           <button
             key={laneDef.lane}
             type="button"
-            className={`pad-btn pad-lane-${laneDef.lane} ${isActive ? 'is-active' : ''}`}
+            aria-label={`${laneDef.label}（${laneDef.hand === 'L' ? '左手' : '右手'}）`}
+            className={`lane-tap-zone lane-tap-${laneDef.lane} ${isActive ? 'is-active' : ''}`}
             style={
               {
-                '--pad-color': laneDef.color,
-                '--pad-glow': laneDef.glowColor,
+                '--zone-glow': laneDef.glowColor,
               } as React.CSSProperties
             }
             onPointerDown={(e) => handlePointerDown(laneDef.lane, e)}
@@ -73,13 +80,7 @@ export function TouchPads({ onHitLane, externalPressedLanes }: Props) {
             onPointerCancel={handlePointerRelease}
             onContextMenu={(e) => e.preventDefault()}
           >
-            <span className="pad-hand-badge">
-              {laneDef.hand === 'L' ? '左手' : '右手'}
-            </span>
-            <span className="pad-main-label">{laneDef.label}</span>
-            <span className="pad-sub-label">
-              {laneDef.position === '面' ? 'ドン' : 'カ'}（{laneDef.defaultKey}）
-            </span>
+            <span className="zone-key-hint">{laneDef.defaultKey}</span>
           </button>
         );
       })}

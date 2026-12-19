@@ -90,9 +90,9 @@ body,
 
 .floating-hud {
   position: absolute;
-  top: 8px;
-  left: 10px;
-  right: 10px;
+  top: 5px;
+  left: 8px;
+  right: 8px;
   z-index: 20;
   display: flex;
   align-items: flex-start;
@@ -104,41 +104,41 @@ body,
 .hud-corner {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 5px;
   pointer-events: auto;
   min-width: 0;
 }
 
 .hud-pill-btn {
   border: 1px solid rgba(255, 255, 255, 0.2);
-  background: rgba(12, 9, 28, 0.72);
+  background: rgba(10, 8, 22, 0.56);
   backdrop-filter: blur(6px);
   color: #cbd5e1;
   border-radius: 999px;
-  padding: 5px 10px;
-  font-size: 11px;
+  padding: 3px 9px;
+  font-size: 10px;
   font-weight: 700;
   cursor: pointer;
   white-space: nowrap;
 }
 
 .hud-pill-btn.is-on {
-  border-color: rgba(114, 239, 221, 0.75);
-  background: rgba(20, 62, 68, 0.78);
+  border-color: rgba(114, 239, 221, 0.72);
+  background: rgba(20, 62, 68, 0.68);
   color: #ccfbf1;
 }
 
 .hud-pill-btn.is-stop {
   border-color: rgba(248, 113, 113, 0.55);
-  background: rgba(80, 18, 28, 0.75);
+  background: rgba(80, 18, 28, 0.64);
   color: #fecaca;
 }
 
 .hud-corner-right {
-  padding: 4px 10px;
+  padding: 3px 10px;
   border-radius: 12px;
-  background: rgba(12, 9, 28, 0.68);
-  border: 1px solid rgba(255, 215, 130, 0.22);
+  background: rgba(10, 8, 22, 0.6);
+  border: 1px solid rgba(255, 215, 130, 0.24);
   backdrop-filter: blur(6px);
   gap: 12px;
 }
@@ -147,7 +147,7 @@ body,
   display: flex;
   flex-direction: column;
   align-items: center;
-  line-height: 1.05;
+  line-height: 1.02;
   min-width: 44px;
 }
 
@@ -164,9 +164,89 @@ body,
   font-variant-numeric: tabular-nums;
 }
 
+.combo-counter .hud-stat-value {
+  font-size: 17px;
+  color: #f8fafc;
+}
+
 .hud-stat.is-hot .hud-stat-value {
   color: #ffd166;
-  text-shadow: 0 0 10px rgba(255, 209, 102, 0.65);
+  text-shadow: 0 0 10px rgba(255, 209, 102, 0.7);
+}
+
+.hud-stat.is-fever .hud-stat-value {
+  color: #ffef9f;
+  text-shadow:
+    0 0 12px rgba(255, 209, 102, 0.9),
+    0 0 22px rgba(255, 107, 74, 0.75);
+}
+
+.combo-counter.is-milestone-pop {
+  animation: combo-milestone-bounce 0.65s cubic-bezier(0.22, 1.25, 0.36, 1);
+}
+
+@keyframes combo-milestone-bounce {
+  0% {
+    transform: scale(1);
+  }
+  25% {
+    transform: scale(1.48);
+    filter: drop-shadow(0 0 14px #ffd166);
+  }
+  55% {
+    transform: scale(1.18);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+.combo-counter.is-milestone-pop .hud-stat-value {
+  color: #ff6b4a;
+  text-shadow:
+    0 0 14px #ffd166,
+    0 0 26px #ff4d6d;
+}
+
+/* --- 判定デバッグ表示（任意ON時のみ左下表示） --- */
+.debug-overlay {
+  position: absolute;
+  left: 8px;
+  bottom: 10px;
+  z-index: 22;
+  pointer-events: none;
+  max-width: min(360px, 60vw);
+  padding: 5px 8px;
+  border-radius: 8px;
+  background: rgba(8, 7, 18, 0.76);
+  border: 1px solid rgba(114, 239, 221, 0.35);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 10px;
+  line-height: 1.35;
+}
+
+.debug-title {
+  color: #72efdd;
+  font-weight: 800;
+  margin-bottom: 2px;
+}
+
+.debug-line {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.debug-line.is-hit {
+  color: #fde68a;
+}
+
+.debug-line.is-empty {
+  color: #cbd5e1;
+}
+
+.debug-line.is-muted {
+  color: #64748b;
 }
 
 /* --- Ready / Result Overlays --- */
@@ -438,75 +518,47 @@ body,
   cursor: pointer;
 }
 
-/* --- Bottom 4 Multi-Touch Pads --- */
-.touch-pads {
-  flex: 0 0 auto;
-  height: clamp(64px, 28dvh, 132px);
-  width: 100%;
+/* --- Direct 4-Lane Multi-Touch Overlay (コンセプトB) --- */
+.direct-lane-zones {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 46%;
+  bottom: 0;
+  z-index: 15;
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 8px;
-  padding: 6px 12px 8px;
-  background: linear-gradient(180deg, rgba(16, 12, 32, 0.95), #090714);
-  border-top: 1px solid rgba(255, 255, 255, 0.14);
   touch-action: none;
 }
 
-.pad-btn {
+.lane-tap-zone {
   position: relative;
-  min-width: 0;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 2px;
-  padding: 4px;
-  border-radius: 14px;
-  border: 2px solid color-mix(in srgb, var(--pad-color) 65%, white 15%);
-  background: linear-gradient(
-    180deg,
-    color-mix(in srgb, var(--pad-color) 28%, #161229),
-    color-mix(in srgb, var(--pad-color) 14%, #0b0818)
-  );
-  color: #ffffff;
+  border: none;
+  margin: 0;
+  padding: 0;
+  background: transparent;
   cursor: pointer;
   touch-action: none;
-  transition: transform 45ms ease, box-shadow 45ms ease, background 45ms ease;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.2), 0 4px 12px rgba(0, 0, 0, 0.45);
+  outline: none;
+  transition: background 45ms ease;
 }
 
-.pad-btn.is-active {
-  transform: translateY(2px) scale(0.975);
-  border-color: #ffffff;
-  background: linear-gradient(
-    180deg,
-    color-mix(in srgb, var(--pad-glow) 60%, var(--pad-color)),
-    var(--pad-color)
+.lane-tap-zone.is-active {
+  background: radial-gradient(
+    ellipse at 50% 62%,
+    color-mix(in srgb, var(--zone-glow) 28%, transparent) 0%,
+    transparent 74%
   );
-  box-shadow: 0 0 22px color-mix(in srgb, var(--pad-glow) 75%, transparent);
 }
 
-.pad-hand-badge {
+.zone-key-hint {
+  position: absolute;
+  bottom: 10px;
+  right: 10px;
   font-size: 10px;
   font-weight: 800;
-  padding: 1px 7px;
-  border-radius: 999px;
-  background: rgba(0, 0, 0, 0.35);
-  color: #fde68a;
-}
-
-.pad-main-label {
-  font-size: clamp(14px, 2.4vw, 20px);
-  font-weight: 900;
-  letter-spacing: 0.03em;
-  line-height: 1.1;
-}
-
-.pad-sub-label {
-  font-size: 10px;
-  opacity: 0.72;
-  font-weight: 600;
+  color: rgba(255, 255, 255, 0.35);
+  pointer-events: none;
 }
 
 /* --- Portrait Orientation Guide --- */
@@ -597,28 +649,19 @@ body,
 /* --- Compact Mobile Landscape Tweaks --- */
 @media (max-height: 430px) {
   .floating-hud {
-    top: 6px;
-    left: 8px;
-    right: 8px;
+    top: 4px;
+    left: 6px;
+    right: 6px;
   }
   .hud-pill-btn {
-    padding: 4px 8px;
+    padding: 3px 8px;
     font-size: 10px;
   }
   .hud-stat-value {
-    font-size: 14px;
+    font-size: 13px;
   }
-  .touch-pads {
-    height: clamp(62px, 27dvh, 108px);
-    padding: 5px 10px 6px;
-    gap: 6px;
-  }
-  .pad-hand-badge {
-    font-size: 9px;
-    padding: 0 6px;
-  }
-  .pad-sub-label {
-    display: none;
+  .combo-counter .hud-stat-value {
+    font-size: 15px;
   }
   .ready-card,
   .result-card {
@@ -646,7 +689,7 @@ body,
 
 /* タッチデバイスでは PC キーボード表記を隠してスッキリ表示 */
 @media (hover: none) and (pointer: coarse) {
-  .pad-sub-label {
+  .zone-key-hint {
     display: none;
   }
 }
