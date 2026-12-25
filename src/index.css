@@ -135,12 +135,14 @@ body,
 }
 
 .hud-corner-right {
-  padding: 3px 10px;
-  border-radius: 12px;
-  background: rgba(10, 8, 22, 0.6);
-  border: 1px solid rgba(255, 215, 130, 0.24);
-  backdrop-filter: blur(6px);
-  gap: 12px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 4px;
+  background: transparent;
+  border: none;
+  padding: 0;
+  pointer-events: none;
 }
 
 .hud-stat {
@@ -148,7 +150,16 @@ body,
   flex-direction: column;
   align-items: center;
   line-height: 1.02;
-  min-width: 44px;
+}
+
+.hud-score-pill {
+  flex-direction: row;
+  gap: 6px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: rgba(10, 8, 22, 0.62);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  backdrop-filter: blur(6px);
 }
 
 .hud-stat-label {
@@ -159,30 +170,67 @@ body,
 }
 
 .hud-stat-value {
-  font-size: 15px;
+  font-size: 13px;
   font-weight: 900;
   font-variant-numeric: tabular-nums;
 }
 
+.combo-counter {
+  min-width: 68px;
+  padding: 4px 12px 5px;
+  border-radius: 14px;
+  background: rgba(12, 9, 26, 0.78);
+  border: 1.5px solid rgba(255, 255, 255, 0.2);
+  backdrop-filter: blur(6px);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45);
+}
+
+.combo-counter .hud-stat-label {
+  font-size: 9px;
+  color: #cbd5e1;
+}
+
 .combo-counter .hud-stat-value {
-  font-size: 17px;
+  font-size: clamp(22px, 4vw, 30px);
+  line-height: 1;
   color: #f8fafc;
+  text-shadow: 0 2px 6px rgba(0, 0, 0, 0.75);
 }
 
-.hud-stat.is-hot .hud-stat-value {
+.combo-counter.is-active {
+  border-color: rgba(255, 209, 102, 0.45);
+}
+
+.combo-counter.is-active .hud-stat-value {
+  color: #fff3b0;
+}
+
+.combo-counter.is-hot {
+  border-color: rgba(255, 209, 102, 0.8);
+  background: rgba(34, 20, 12, 0.82);
+}
+
+.combo-counter.is-hot .hud-stat-value {
   color: #ffd166;
-  text-shadow: 0 0 10px rgba(255, 209, 102, 0.7);
+  text-shadow: 0 0 12px rgba(255, 209, 102, 0.8);
 }
 
-.hud-stat.is-fever .hud-stat-value {
+.combo-counter.is-fever {
+  border-color: #ffd166;
+  background: linear-gradient(160deg, rgba(64, 22, 18, 0.86), rgba(28, 12, 34, 0.86));
+  box-shadow: 0 0 18px rgba(255, 160, 75, 0.45);
+}
+
+.combo-counter.is-fever .hud-stat-value {
   color: #ffef9f;
   text-shadow:
-    0 0 12px rgba(255, 209, 102, 0.9),
-    0 0 22px rgba(255, 107, 74, 0.75);
+    0 0 14px rgba(255, 209, 102, 0.95),
+    0 0 26px rgba(255, 107, 74, 0.85);
 }
 
 .combo-counter.is-milestone-pop {
-  animation: combo-milestone-bounce 0.65s cubic-bezier(0.22, 1.25, 0.36, 1);
+  animation: combo-milestone-bounce 0.75s cubic-bezier(0.22, 1.3, 0.36, 1);
+  border-color: #ffffff;
 }
 
 @keyframes combo-milestone-bounce {
@@ -190,11 +238,13 @@ body,
     transform: scale(1);
   }
   25% {
-    transform: scale(1.48);
-    filter: drop-shadow(0 0 14px #ffd166);
+    transform: scale(1.52);
+    box-shadow:
+      0 0 24px #ffd166,
+      0 0 42px #ff4d6d;
   }
   55% {
-    transform: scale(1.18);
+    transform: scale(1.2);
   }
   100% {
     transform: scale(1);
@@ -202,33 +252,54 @@ body,
 }
 
 .combo-counter.is-milestone-pop .hud-stat-value {
-  color: #ff6b4a;
+  color: #ff5d8f;
   text-shadow:
-    0 0 14px #ffd166,
-    0 0 26px #ff4d6d;
+    0 0 14px #ffffff,
+    0 0 26px #ffd166,
+    0 0 38px #ff4d6d;
 }
 
-/* --- 判定デバッグ表示（任意ON時のみ左下表示） --- */
+/* --- 判定デバッグ表示（任意ON時のみ左上空き領域に表示・他UIと非干渉） --- */
 .debug-overlay {
   position: absolute;
   left: 8px;
-  bottom: 10px;
+  top: 32px;
   z-index: 22;
   pointer-events: none;
-  max-width: min(360px, 60vw);
+  max-width: min(295px, 44vw);
   padding: 5px 8px;
   border-radius: 8px;
-  background: rgba(8, 7, 18, 0.76);
-  border: 1px solid rgba(114, 239, 221, 0.35);
+  background: rgba(8, 7, 18, 0.82);
+  border: 1px solid rgba(114, 239, 221, 0.4);
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-size: 10px;
+  font-size: 9.5px;
   line-height: 1.35;
+}
+
+.debug-header-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 3px;
+  padding-bottom: 2px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.12);
 }
 
 .debug-title {
   color: #72efdd;
   font-weight: 800;
-  margin-bottom: 2px;
+}
+
+.debug-empty-badge {
+  color: #fca5a5;
+  font-weight: 700;
+}
+
+.debug-hits-list {
+  max-height: 54px;
+  overflow-y: auto;
 }
 
 .debug-line {
@@ -237,11 +308,15 @@ body,
   text-overflow: ellipsis;
 }
 
-.debug-line.is-hit {
+.debug-line.judgment-PERFECT {
   color: #fde68a;
 }
 
-.debug-line.is-empty {
+.debug-line.judgment-GOOD {
+  color: #7dd3fc;
+}
+
+.debug-line.judgment-MISS {
   color: #cbd5e1;
 }
 
@@ -658,10 +733,18 @@ body,
     font-size: 10px;
   }
   .hud-stat-value {
-    font-size: 13px;
+    font-size: 12px;
+  }
+  .combo-counter {
+    min-width: 58px;
+    padding: 3px 10px 4px;
   }
   .combo-counter .hud-stat-value {
-    font-size: 15px;
+    font-size: clamp(20px, 3.8vw, 26px);
+  }
+  .debug-overlay {
+    top: 29px;
+    max-width: min(260px, 44vw);
   }
   .ready-card,
   .result-card {

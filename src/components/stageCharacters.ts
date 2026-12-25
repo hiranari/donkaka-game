@@ -501,15 +501,15 @@ function drawSinglePerformer({
 
   ctx.restore();
 
-  // 掛け声吹き出し（kakegoe / kamae / pose のラベル表示）
+  // 掛け声吹き出し（kakegoe / kamae / pose のラベル表示・上端はみ出し防止）
   if (activeCue?.label && isCueTargeted) {
-    const bubbleY = bobY - unit * 1.15;
     ctx.save();
     ctx.font = `900 ${Math.max(10, Math.round(unit * 0.34))}px "Noto Sans JP", sans-serif`;
     const textW = ctx.measureText(activeCue.label).width;
     const padX = Math.max(8, unit * 0.24);
     const bw = textW + padX * 2;
     const bh = Math.max(18, unit * 0.54);
+    const bubbleY = Math.max(-y + bh / 2 + 28, bobY - unit * 1.15);
 
     ctx.fillStyle = '#ffd166';
     ctx.strokeStyle = '#451a03';

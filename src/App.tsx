@@ -25,15 +25,27 @@ import {
 
 type GamePhase = 'ready' | 'playing' | 'finished';
 
-interface TapDebugEntry {
+interface TapDebugHitItem {
   id: number;
   lane: Lane;
   laneLabel: string;
-  beat: number;
-  matched: boolean;
-  judgment?: string;
-  timingLabel?: string;
-  noteInfo?: string;
+  judgment: string;
+  timingLabel: string;
+  noteInfo: string;
+}
+
+interface DebugStatsState {
+  emptyCount: number;
+  lastEmptyInfo: string | null;
+  hits: TapDebugHitItem[];
+}
+
+function createEmptyDebugState(): DebugStatsState {
+  return {
+    emptyCount: 0,
+    lastEmptyInfo: null,
+    hits: [],
+  };
 }
 
 const OFFSET_STORAGE_KEY = 'donkaka-game:offset-ms:v1';
@@ -89,7 +101,9 @@ export function App() {
   const [metronomeOn, setMetronomeOn] = useState(true);
   const [guideAudioOn, setGuideAudioOn] = useState(false);
   const [debugOverlayOn, setDebugOverlayOn] = useState(false);
-  const [debugEntries, setDebugEntries] = useState<TapDebugEntry[]>([]);
+  const [debugStats, setDebugStats] = useState<DebugStatsState>(
+    createEmptyDebugState,
+  );
   const [milestonePulseKey, setMilestonePulseKey] = useState(0);
   const [timingOffsetMs, setTimingOffsetMs] = useState<number>(loadTimingOffset);
   const [bestScores, setBestScores] =
@@ -150,7 +164,7 @@ export function App() {
     statsRef.current = initial;
     setStats(initial);
     setMilestonePulseKey(0);
-    setDebugEntries([]);
+    setDebugStats(createEmptyDebugState());
     setIsNewRecord(false);
     setProgressRatio(0);
     stageRef.current?.clearEffects();
@@ -198,26 +212,35 @@ export function App() {
       if (debugOverlayRef.current) {
         const seq = ++debugSeqRef.current;
         const laneDef = LANE_DEFINITIONS[lane];
-        let timingLabel: string | undefined;
-        let noteInfo: string | undefined;
-        if (result.matched && result.note && result.deltaMs !== undefined) {
+        if (
+          result.matched &&
+          result.note &&
+          result.judgment &&
+          result.deltaMs !== undefined
+        ) {
           const rounded = Math.round(result.deltaMs);
           const dir = rounded < -3 ? 'EARLY' : rounded > 3 ? 'LATE' : 'JUST';
           const signed = rounded > 0 ? `+${rounded}` : `${rounded}`;
-          timingLabel = `${dir} (${signed}ms)`;
-          noteInfo = `${result.note.label}@b${result.note.beat}${result.isBothHands ? '[両手]' : ''}`;
+          const item: TapDebugHitItem = {
+            id: seq,
+            lane,
+            laneLabel: laneDef.label,
+            judgment: result.judgment,
+            timingLabel: `${dir} ${signed}ms`,
+            noteInfo: `${result.note.label}@b${result.note.beat}${result.isBothHands ? '[両]' : ''}`,
+          };
+          setDebugStats((prev) => ({
+            ...prev,
+            hits: [item, ...prev.hits].slice(0, 4),
+          }));
+        } else {
+          const emptyInfo = `L${lane}(${laneDef.label}) @b${currentBeat.toFixed(2)}`;
+          setDebugStats((prev) => ({
+            ...prev,
+            emptyCount: prev.emptyCount + 1,
+            lastEmptyInfo: emptyInfo,
+          }));
         }
-        const entry: TapDebugEntry = {
-          id: seq,
-          lane,
-          laneLabel: laneDef.label,
-          beat: Number(currentBeat.toFixed(2)),
-          matched: result.matched,
-          judgment: result.judgment,
-          timingLabel,
-          noteInfo,
-        };
-        setDebugEntries((prev) => [entry, ...prev].slice(0, 3));
       }
 
       if (result.matched && result.note && result.judgment) {
@@ -443,7 +466,7 @@ export function App() {
                 </div>
 
                 <div className="hud-corner hud-corner-right">
-                  <div className="hud-stat">
+                  <div className="hud-stat hud-score-pill">
                     <span className="hud-stat-label">SCORE</span>
                     <span className="hud-stat-value">
                       {stats.score.toLocaleString()}
@@ -456,7 +479,9 @@ export function App() {
                         ? 'is-fever'
                         : stats.combo >= 5
                           ? 'is-hot'
-                          : ''
+                          : stats.combo >= 1
+                            ? 'is-active'
+                            : ''
                     } ${milestonePulseKey > 0 && stats.combo > 0 && stats.combo % 10 === 0 ? 'is-milestone-pop' : ''}`}
                   >
                     <span className="hud-stat-label">COMBO</span>
@@ -467,31 +492,32 @@ export function App() {
 
               {debugOverlayOn && (
                 <div className="debug-overlay" aria-live="off">
-                  <div className="debug-title">
-                    判定デバッグ（補正: {timingOffsetMs > 0 ? `+${timingOffsetMs}` : timingOffsetMs}ms）
+                  <div className="debug-header-row">
+                    <span className="debug-title">
+                      判定 (補正 {timingOffsetMs > 0 ? `+${timingOffsetMs}` : timingOffsetMs}ms)
+                    </span>
+                    <span className="debug-empty-badge">
+                      空振り {debugStats.emptyCount}回
+                      {debugStats.lastEmptyInfo
+                        ? ` (${debugStats.lastEmptyInfo})`
+                        : ''}
+                    </span>
                   </div>
-                  {debugEntries.length === 0 ? (
-                    <div className="debug-line is-muted">打鍵待ち…</div>
-                  ) : (
-                    debugEntries.map((entry) => (
-                      <div
-                        key={entry.id}
-                        className={`debug-line ${entry.matched ? 'is-hit' : 'is-empty'}`}
-                      >
-                        <span>
-                          L{entry.lane}({entry.laneLabel})
-                        </span>
-                        {entry.matched ? (
-                          <span>
-                            {' '}
-                            {entry.timingLabel} → {entry.noteInfo} [{entry.judgment}]
-                          </span>
-                        ) : (
-                          <span> 空振り @b{entry.beat}</span>
-                        )}
-                      </div>
-                    ))
-                  )}
+                  <div className="debug-hits-list">
+                    {debugStats.hits.length === 0 ? (
+                      <div className="debug-line is-muted">ヒット待機中…</div>
+                    ) : (
+                      debugStats.hits.map((item) => (
+                        <div
+                          key={item.id}
+                          className={`debug-line is-hit judgment-${item.judgment}`}
+                        >
+                          L{item.lane}({item.laneLabel}) {item.timingLabel} →{' '}
+                          {item.noteInfo} [{item.judgment}]
+                        </div>
+                      ))
+                    )}
+                  </div>
                 </div>
               )}
             </>

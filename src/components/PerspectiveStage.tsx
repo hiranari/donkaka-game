@@ -281,41 +281,68 @@ export const PerspectiveStage = forwardRef<PerspectiveStageHandle, Props>(
       },
       spawnComboMilestone(milestoneCombo: number) {
         const { width, height } = sizeRef.current;
-        const burstY = height * 0.23;
+        const burstY = height * 0.21;
         const palette = ['#ffffff', '#ffd166', '#ffef9f', '#ff4d6d', '#72efdd'];
-        for (const bx of [width * 0.2, width * 0.8]) {
+        for (const bx of [width * 0.16, width * 0.84]) {
+          // 外側・内側の二重衝撃波リング
           ringsRef.current.push({
             x: bx,
             y: burstY,
-            startRadius: 8,
-            endRadius: Math.min(width, height) * 0.24,
+            startRadius: 6,
+            endRadius: Math.min(width, height) * 0.28,
             color: '#ffd166',
             life: 0,
-            maxLife: 0.65,
+            maxLife: 0.72,
           });
-          for (let i = 0; i < 26; i++) {
-            const angle = (Math.PI * 2 * i) / 26 + (Math.random() - 0.5) * 0.22;
-            const speed = 95 + Math.random() * 175;
+          ringsRef.current.push({
+            x: bx,
+            y: burstY,
+            startRadius: 4,
+            endRadius: Math.min(width, height) * 0.16,
+            color: '#ffffff',
+            life: 0,
+            maxLife: 0.48,
+          });
+          // 外側の大きな花火スパーク
+          for (let i = 0; i < 28; i++) {
+            const angle = (Math.PI * 2 * i) / 28 + (Math.random() - 0.5) * 0.2;
+            const speed = 105 + Math.random() * 195;
             particlesRef.current.push({
               x: bx,
               y: burstY,
               vx: Math.cos(angle) * speed,
-              vy: Math.sin(angle) * speed - 45,
-              radius: 3.8 + Math.random() * 2.8,
+              vy: Math.sin(angle) * speed - 48,
+              radius: 4.2 + Math.random() * 3.2,
               color: palette[i % palette.length],
               life: 0,
-              maxLife: 0.92 + Math.random() * 0.26,
+              maxLife: 1.0 + Math.random() * 0.28,
+            });
+          }
+          // 中心の明るい芯スパーク
+          for (let i = 0; i < 12; i++) {
+            const angle = (Math.PI * 2 * i) / 12 + Math.random() * 0.25;
+            const speed = 45 + Math.random() * 75;
+            particlesRef.current.push({
+              x: bx,
+              y: burstY,
+              vx: Math.cos(angle) * speed,
+              vy: Math.sin(angle) * speed - 20,
+              radius: 3.5 + Math.random() * 2,
+              color: '#ffffff',
+              life: 0,
+              maxLife: 0.65 + Math.random() * 0.2,
             });
           }
         }
+        // レーン中央のノーツ先読みを邪魔しないよう右上余白側にポップアップ
         popupsRef.current.push({
-          x: width * 0.5,
-          y: height * 0.27,
+          x: width * 0.84,
+          y: Math.min(height * 0.34, burstY + 42),
           text: `${milestoneCombo} COMBO!`,
-          subText: 'お祭りフィーバー！',
+          subText: '絶好調！',
           color: '#ffd166',
           life: 0,
-          maxLife: 1.05,
+          maxLife: 1.0,
         });
       },
       clearEffects() {
@@ -837,32 +864,40 @@ export const PerspectiveStage = forwardRef<PerspectiveStageHandle, Props>(
         }
         popupsRef.current = nextPopups;
 
-        // 9. カウントイン表示 & 所作キュー（cues）掛け声表示
+        // 9. カウントイン表示（半透明で先読みノーツを隠さない）& 所作キュー（cues）上端余白表示
         const countRem = countInRemainingRef.current;
         if (isPlayingRef.current && countRem > 0) {
           const countNum = Math.ceil(countRem);
           ctx.save();
-          ctx.fillStyle = 'rgba(255, 225, 130, 0.95)';
-          ctx.strokeStyle = 'rgba(20, 10, 30, 0.9)';
-          ctx.lineWidth = 6;
-          ctx.font = `900 ${Math.round(H * 0.22)}px "Noto Sans JP", sans-serif`;
+          ctx.globalAlpha = 0.42;
+          ctx.fillStyle = '#ffe182';
+          ctx.strokeStyle = 'rgba(14, 8, 28, 0.85)';
+          ctx.lineWidth = 4;
+          ctx.font = `900 ${Math.round(H * 0.17)}px "Noto Sans JP", sans-serif`;
           ctx.textAlign = 'center';
           ctx.textBaseline = 'middle';
-          ctx.strokeText(String(countNum), centerX, H * 0.42);
-          ctx.fillText(String(countNum), centerX, H * 0.42);
+          ctx.strokeText(String(countNum), centerX, H * 0.36);
+          ctx.fillText(String(countNum), centerX, H * 0.36);
           ctx.restore();
         }
         if (isPlayingRef.current && activeCue?.label) {
           ctx.save();
-          const cueY = Math.max(24, horizonY * 0.65);
-          ctx.font = '900 18px "Noto Sans JP", sans-serif';
+          const cueY = Math.max(18, horizonY * 0.52);
+          ctx.font = '900 14px "Noto Sans JP", sans-serif';
+          const textW = ctx.measureText(activeCue.label).width;
+          const pillW = textW + 18;
+          const pillH = 22;
+          drawRoundedPill(ctx, centerX, cueY, pillW, pillH, pillH / 2);
+          ctx.fillStyle = 'rgba(16, 10, 32, 0.72)';
+          ctx.fill();
+          ctx.strokeStyle = 'rgba(255, 209, 102, 0.65)';
+          ctx.lineWidth = 1.2;
+          ctx.stroke();
+
           ctx.textAlign = 'center';
           ctx.textBaseline = 'middle';
-          ctx.strokeStyle = 'rgba(15, 8, 28, 0.9)';
-          ctx.lineWidth = 4;
-          ctx.strokeText(activeCue.label, centerX, cueY);
           ctx.fillStyle = '#ffd166';
-          ctx.fillText(activeCue.label, centerX, cueY);
+          ctx.fillText(activeCue.label, centerX, cueY + 0.5);
           ctx.restore();
         }
 
